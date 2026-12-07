@@ -1,0 +1,14 @@
+STARFORGE SURVEY :: seed 8472
+Star: Ruori, A-class white star
+
+* Ruori (A-class white star)
+  -------. Zeionis (0.56 AU)
+  -----------------o Zeara IV (1.41 AU)
+  --------------------------------------. Ruosson (3.1 AU)
+
+WORLDS
+- Zeionis: 0.56 AU, 2.45 R-earth, 3 moon(s), tidal marshes, habitability 33
+- Zeara IV: 1.41 AU, 1.59 R-earth, 3 moon(s), frozen tundra, habitability 75  <-- habitable
+- Ruosson: 3.1 AU, 1.22 R-earth, 1 moon(s), tidal marshes, habitability 53
+
+Verdict: 1 habitable world(s) out of 3.
