@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="940" height="460" viewBox="0 0 940 460">
+<rect width="940" height="460" fill="#0b0714"/>
+<circle cx="230.0" cy="230.0" r="189.4" fill="rgba(167,139,250,0.13)"/>
+<circle cx="230.0" cy="230.0" r="63.1" fill="#0b0714"/>
+<circle cx="230.0" cy="230.0" r="37.2" fill="none" stroke="#342a5e"/>
+<circle cx="230.0" cy="192.8" r="8.4" fill="#a78bfa"/>
+<circle cx="230.0" cy="230.0" r="93.7" fill="none" stroke="#342a5e"/>
+<circle cx="293.3" cy="299.1" r="6.5" fill="#4ade80"/>
+<circle cx="230.0" cy="230.0" r="206.0" fill="none" stroke="#342a5e"/>
+<circle cx="24.8" cy="212.0" r="5.7" fill="#a78bfa"/>
+<circle cx="230.0" cy="230.0" r="17.6" fill="#e0e7ff"/>
+<text x="500" y="52" fill="#ece7fa" font-family="monospace" font-size="24">STARFORGE :: seed 8472</text>
+<text x="500" y="82" fill="#b3a8d4" font-family="monospace" font-size="16">Star: Ruori, A-class white star</text>
+<text x="500" y="122" fill="#ece7fa" font-family="monospace" font-size="15">Zeionis: 0.56 AU, 2.45 R-earth, 3 moon(s)</text>
+<text x="516" y="146" fill="#b3a8d4" font-family="monospace" font-size="14">tidal marshes, habitability 33</text>
+<text x="500" y="178" fill="#4ade80" font-family="monospace" font-size="15">Zeara IV: 1.41 AU, 1.59 R-earth, 3 moon(s)</text>
+<text x="516" y="202" fill="#b3a8d4" font-family="monospace" font-size="14">frozen tundra, habitability 75  habitable</text>
+<text x="500" y="234" fill="#ece7fa" font-family="monospace" font-size="15">Ruosson: 3.1 AU, 1.22 R-earth, 1 moon(s)</text>
+<text x="516" y="258" fill="#b3a8d4" font-family="monospace" font-size="14">tidal marshes, habitability 53</text>
+<text x="500" y="296" fill="#a78bfa" font-family="monospace" font-size="15">Verdict: 1 habitable world(s) out of 3.</text>
+</svg>

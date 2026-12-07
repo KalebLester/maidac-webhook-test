@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Starforge — deterministic procedural star systems</title>
+<meta name="description" content="Give Starforge a number, get a star system. Same seed, same system, in the browser exactly as the Python CLI generates it.">
+<style>
+  :root {
+    --bg: #0b0714;
+    --panel: #17102a;
+    --panel-2: #1f1540;
+    --text: #ece7fa;
+    --muted: #b3a8d4;
+    --accent: #a78bfa;
+    --accent-2: #7c3aed;
+    --habitable: #4ade80;
+    --border: #342a5e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: radial-gradient(1200px 600px at 70% -10%, #2a1a5e 0%, var(--bg) 55%);
+    color: var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    min-height: 100vh;
+  }
+  header, main, footer { max-width: 980px; margin: 0 auto; padding: 0 20px; }
+  header { padding-top: 44px; }
+  h1 { font-size: 2.4rem; margin: 0 0 6px; letter-spacing: 0.02em; }
+  h1 .forge { color: var(--accent); }
+  .tagline { color: var(--muted); margin: 0 0 8px; font-size: 1.05rem; }
+  .tagline code, p code { background: var(--panel-2); padding: 1px 6px; border-radius: 6px; }
+  .controls {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: end;
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 14px; padding: 16px; margin: 22px 0;
+  }
+  .controls label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.08em; }
+  .controls input {
+    width: 180px; padding: 10px 12px; font-size: 1.1rem; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--bg); color: var(--text);
+  }
+  button {
+    padding: 11px 18px; font-size: 1rem; border-radius: 10px; cursor: pointer;
+    border: 1px solid var(--accent-2); background: var(--accent-2); color: #fff;
+  }
+  button.secondary { background: transparent; color: var(--accent); border-color: var(--border); }
+  button.secondary:hover { border-color: var(--accent); }
+  .presets { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+  .layout { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 760px) { .layout { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 14px; padding: 16px;
+  }
+  .card h2 { margin: 0 0 4px; font-size: 1.25rem; }
+  .card .sub { color: var(--muted); margin: 0 0 10px; }
+  svg { width: 100%; height: auto; display: block; }
+  .legend { color: var(--muted); font-size: 0.85rem; margin-top: 8px; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 4px 0 10px; vertical-align: baseline; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+  th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; }
+  tr.habitable td { color: var(--habitable); }
+  .badge {
+    font-size: 0.72rem; border: 1px solid var(--habitable); color: var(--habitable);
+    border-radius: 999px; padding: 1px 8px; margin-left: 6px; white-space: nowrap;
+  }
+  pre {
+    background: #07040f; border: 1px solid var(--border); border-radius: 14px;
+    padding: 16px; overflow-x: auto; font-size: 0.85rem; line-height: 1.45;
+  }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+  footer { color: var(--muted); padding-top: 10px; padding-bottom: 40px; font-size: 0.9rem; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>STAR<span class="forge">FORGE</span></h1>
+  <p class="tagline">Deterministic procedural star systems from a single seed. Zero dependencies.</p>
+  <p class="tagline">Give it a number, get a star system. Give it the same number again, get the same system back.
+  This page runs a JavaScript port of the Python generator that reproduces <code>random.Random</code> exactly,
+  so the system you see here is the system <code>python -m starforge --seed N</code> prints.</p>
+
+  <form class="controls" id="controls">
+    <div>
+      <label for="seed">Seed</label>
+      <input id="seed" name="seed" type="number" value="8472" step="1" required>
+    </div>
+    <button type="submit">Generate</button>
+    <button type="button" class="secondary" id="random">Random seed</button>
+    <div class="presets" aria-label="Preset seeds">
+      <button type="button" class="secondary" data-seed="8472">8472 · first voyage</button>
+      <button type="button" class="secondary" data-seed="1234">1234</button>
+      <button type="button" class="secondary" data-seed="42">42</button>
+    </div>
+  </form>
+</header>
+
+<main>
+  <div class="layout">
+    <section class="card">
+      <h2 id="star-title">Star</h2>
+      <p class="sub" id="star-sub"></p>
+      <div id="chart"></div>
+      <p class="legend">
+        Orbits to scale by distance. The purple band is the goldilocks zone.
+        <span class="dot" style="background: var(--habitable)"></span>habitable (score 60+)
+        <span class="dot" style="background: var(--accent)"></span>other worlds
+      </p>
+    </section>
+
+    <section class="card">
+      <div class="row">
+        <h2 style="margin:0">Worlds</h2>
+        <button type="button" class="secondary" id="copy-json">Copy JSON</button>
+      </div>
+      <p class="sub" id="verdict"></p>
+      <table>
+        <thead>
+          <tr><th>World</th><th>AU</th><th>R⊕</th><th>Moons</th><th>Biome</th><th>Score</th></tr>
+        </thead>
+        <tbody id="worlds"></tbody>
+      </table>
+    </section>
+  </div>
+
+  <h2 style="margin: 26px 0 10px">Survey report <span style="color: var(--muted); font-size: 0.9rem">(identical to the CLI output)</span></h2>
+  <pre id="report"></pre>
+</main>
+
+<footer>
+  <p>Starforge lives at <a href="https://github.com/KalebLester/maidac-webhook-test">github.com/KalebLester/maidac-webhook-test</a>.
+  Run it locally with <code>python -m starforge --seed 8472</code>.</p>
+</footer>
+
+<script src="starforge.js"></script>
+<script>
+  const STAR_COLORS = { M: "#f87171", K: "#fb923c", G: "#facc15", F: "#fde68a", A: "#e0e7ff" };
+  const LUMINOSITY = { M: 0.45, K: 0.8, G: 1.0, F: 1.3, A: 1.9 };
+
+  const seedInput = document.getElementById("seed");
+  let current = null;
+
+  function render(system) {
+    current = system;
+    document.getElementById("star-title").textContent = system.star_name;
+    document.getElementById("star-sub").textContent =
+      `${system.star_class}-class ${system.star_description} · seed ${system.seed}`;
+    const habitableCount = system.habitable_worlds.length;
+    document.getElementById("verdict").textContent = habitableCount
+      ? `${habitableCount} habitable world(s) out of ${system.planets.length}.`
+      : `No habitable worlds among ${system.planets.length}. Beautiful, hostile, honest.`;
+
+    // Orbital chart: concentric orbits, radius scaled by distance.
+    const size = 420, cx = size / 2, cy = size / 2;
+    const maxDistance = Math.max(...system.planets.map((p) => p.distance_au));
+    const scale = (size / 2 - 26) / maxDistance;
+    const goldilocks = LUMINOSITY[system.star_class];
+    const gzInner = Math.max(0, (goldilocks - 0.5 * goldilocks) * scale);
+    const gzOuter = (goldilocks + 0.5 * goldilocks) * scale;
+    let svg = `<svg viewBox="0 0 ${size} ${size}" role="img" aria-label="Orbital chart for seed ${system.seed}">`;
+    svg += `<circle cx="${cx}" cy="${cy}" r="${gzOuter}" fill="rgba(167,139,250,0.13)"/>`;
+    svg += `<circle cx="${cx}" cy="${cy}" r="${gzInner}" fill="var(--panel)"/>`;
+    system.planets.forEach((planet, i) => {
+      const r = planet.distance_au * scale;
+      const angle = -Math.PI / 2 + i * 2.399963; // golden angle spread
+      const x = cx + r * Math.cos(angle), y = cy + r * Math.sin(angle);
+      const pr = 3 + planet.radius_earth * 2.2;
+      const fill = planet.habitable ? "var(--habitable)" : "var(--accent)";
+      svg += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#342a5e" stroke-width="1"/>`;
+      svg += `<circle cx="${x}" cy="${y}" r="${pr}" fill="${fill}"><title>${planet.name}: ${planet.distance_au} AU, habitability ${planet.habitability}</title></circle>`;
+    });
+    const starR = 10 + LUMINOSITY[system.star_class] * 4;
+    svg += `<circle cx="${cx}" cy="${cy}" r="${starR}" fill="${STAR_COLORS[system.star_class]}"><title>${system.star_name}</title></circle>`;
+    svg += `</svg>`;
+    document.getElementById("chart").innerHTML = svg;
+
+    document.getElementById("worlds").innerHTML = system.planets.map((planet) => `
+      <tr class="${planet.habitable ? "habitable" : ""}">
+        <td>${planet.name}${planet.habitable ? '<span class="badge">habitable</span>' : ""}</td>
+        <td>${planet.distance_au}</td>
+        <td>${planet.radius_earth}</td>
+        <td>${planet.moons}</td>
+        <td>${planet.biome}</td>
+        <td>${planet.habitability}</td>
+      </tr>`).join("");
+
+    document.getElementById("report").textContent = Starforge.renderReport(system);
+    const url = new URL(window.location);
+    url.searchParams.set("seed", system.seed);
+    window.history.replaceState(null, "", url);
+  }
+
+  function generate(seed) {
+    seedInput.value = seed;
+    render(Starforge.generateSystem(seed));
+  }
+
+  document.getElementById("controls").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const seed = parseInt(seedInput.value, 10);
+    if (Number.isFinite(seed)) generate(seed);
+  });
+  document.getElementById("random").addEventListener("click", () => {
+    generate(Math.floor(Math.random() * 100000));
+  });
+  document.querySelectorAll("[data-seed]").forEach((button) => {
+    button.addEventListener("click", () => generate(parseInt(button.dataset.seed, 10)));
+  });
+  document.getElementById("copy-json").addEventListener("click", async (event) => {
+    if (!current) return;
+    await navigator.clipboard.writeText(JSON.stringify(current, null, 2));
+    event.target.textContent = "Copied";
+    setTimeout(() => { event.target.textContent = "Copy JSON"; }, 1200);
+  });
+
+  const initial = parseInt(new URL(window.location).searchParams.get("seed"), 10);
+  generate(Number.isFinite(initial) ? initial : 8472);
+</script>
+</body>
+</html>
