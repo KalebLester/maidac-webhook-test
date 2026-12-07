@@ -72,6 +72,16 @@
     padding: 16px; overflow-x: auto; font-size: 0.85rem; line-height: 1.45;
   }
   .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+  canvas#chart { width: 100%; height: auto; display: block; background: #07040f; border-radius: 10px; cursor: pointer; }
+  .sim-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 12px; font-size: 0.9rem; color: var(--muted); }
+  .sim-controls button { padding: 7px 14px; font-size: 0.9rem; }
+  .sim-controls input[type="range"] { vertical-align: middle; }
+  .detail { margin-top: 12px; border: 1px solid var(--border); border-radius: 10px; padding: 12px; background: var(--panel-2); display: grid; gap: 4px; }
+  .detail .meter { height: 8px; border-radius: 999px; background: var(--bg); overflow: hidden; }
+  .detail .meter i { display: block; height: 100%; background: var(--habitable); }
+  tr.selected td { background: rgba(167,139,250,0.14); }
+  tbody tr { cursor: pointer; }
   footer { color: var(--muted); padding-top: 10px; padding-bottom: 40px; font-size: 0.9rem; }
   a { color: var(--accent); }
 </style>
@@ -104,12 +114,24 @@
     <section class="card">
       <h2 id="star-title">Star</h2>
       <p class="sub" id="star-sub"></p>
-      <div id="chart"></div>
+      <canvas id="chart" width="840" height="840" role="img" aria-label="Animated orbital chart. Activate a planet in the worlds table for its details."></canvas>
+      <div class="sim-controls">
+        <button type="button" id="play-pause" aria-pressed="true">Pause</button>
+        <label>Speed <input id="speed" type="range" min="0.1" max="3" step="0.1" value="1"> <span id="speed-value">1.0x</span></label>
+        <label><input id="show-trails" type="checkbox" checked> Trails</label>
+        <label><input id="show-labels" type="checkbox" checked> Labels</label>
+        <span id="clock" aria-live="off">T+ 0.0 years</span>
+      </div>
       <p class="legend">
-        Orbits to scale by distance. The purple band is the goldilocks zone.
+        Planets orbit in real time; inner worlds move faster, following period proportional to distance to the 1.5 power.
+        The purple band is the goldilocks zone. Click any planet (or its table row) to inspect it.
         <span class="dot" style="background: var(--habitable)"></span>habitable (score 60+)
         <span class="dot" style="background: var(--accent)"></span>other worlds
       </p>
+      <div id="planet-detail" class="detail" aria-live="polite">
+        <strong>No world selected yet.</strong>
+        <span>Click a planet in the chart to see its survey details here.</span>
+      </div>
     </section>
 
     <section class="card">
@@ -154,32 +176,9 @@
       ? `${habitableCount} habitable world(s) out of ${system.planets.length}.`
       : `No habitable worlds among ${system.planets.length}. Beautiful, hostile, honest.`;
 
-    // Orbital chart: concentric orbits, radius scaled by distance.
-    const size = 420, cx = size / 2, cy = size / 2;
-    const maxDistance = Math.max(...system.planets.map((p) => p.distance_au));
-    const scale = (size / 2 - 26) / maxDistance;
-    const goldilocks = LUMINOSITY[system.star_class];
-    const gzInner = Math.max(0, (goldilocks - 0.5 * goldilocks) * scale);
-    const gzOuter = (goldilocks + 0.5 * goldilocks) * scale;
-    let svg = `<svg viewBox="0 0 ${size} ${size}" role="img" aria-label="Orbital chart for seed ${system.seed}">`;
-    svg += `<circle cx="${cx}" cy="${cy}" r="${gzOuter}" fill="rgba(167,139,250,0.13)"/>`;
-    svg += `<circle cx="${cx}" cy="${cy}" r="${gzInner}" fill="var(--panel)"/>`;
-    system.planets.forEach((planet, i) => {
-      const r = planet.distance_au * scale;
-      const angle = -Math.PI / 2 + i * 2.399963; // golden angle spread
-      const x = cx + r * Math.cos(angle), y = cy + r * Math.sin(angle);
-      const pr = 3 + planet.radius_earth * 2.2;
-      const fill = planet.habitable ? "var(--habitable)" : "var(--accent)";
-      svg += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#342a5e" stroke-width="1"/>`;
-      svg += `<circle cx="${x}" cy="${y}" r="${pr}" fill="${fill}"><title>${planet.name}: ${planet.distance_au} AU, habitability ${planet.habitability}</title></circle>`;
-    });
-    const starR = 10 + LUMINOSITY[system.star_class] * 4;
-    svg += `<circle cx="${cx}" cy="${cy}" r="${starR}" fill="${STAR_COLORS[system.star_class]}"><title>${system.star_name}</title></circle>`;
-    svg += `</svg>`;
-    document.getElementById("chart").innerHTML = svg;
-
+    startAnimation(system);
     document.getElementById("worlds").innerHTML = system.planets.map((planet) => `
-      <tr class="${planet.habitable ? "habitable" : ""}">
+      <tr data-name="${planet.name}" class="${planet.habitable ? "habitable" : ""}">
         <td>${planet.name}${planet.habitable ? '<span class="badge">habitable</span>' : ""}</td>
         <td>${planet.distance_au}</td>
         <td>${planet.radius_earth}</td>
@@ -188,11 +187,154 @@
         <td>${planet.habitability}</td>
       </tr>`).join("");
 
+    document.querySelectorAll("#worlds tr").forEach((row) => {
+      row.addEventListener("click", () => {
+        const pl = system.planets.find((candidate) => candidate.name === row.dataset.name);
+        if (pl) selectPlanet(pl);
+      });
+    });
     document.getElementById("report").textContent = Starforge.renderReport(system);
     const url = new URL(window.location);
     url.searchParams.set("seed", system.seed);
     window.history.replaceState(null, "", url);
   }
+
+
+  // ---- Animated orbital chart ----
+  const canvas = document.getElementById("chart");
+  const ctx = canvas.getContext("2d");
+  const playPauseBtn = document.getElementById("play-pause");
+  const speedInput = document.getElementById("speed");
+  const speedValue = document.getElementById("speed-value");
+  const trailsInput = document.getElementById("show-trails");
+  const labelsInput = document.getElementById("show-labels");
+  const clockEl = document.getElementById("clock");
+  const detailEl = document.getElementById("planet-detail");
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let playing = !reducedMotion;
+  let simYears = 0;
+  let lastTs = null;
+  let rafId = null;
+  let drawn = []; // {planet, x, y, r} in canvas pixels, for hit-testing
+  let selected = null;
+  let hover = null;
+  // Deterministic background stars (seeded by the system seed so a shared
+  // link shows the same sky), drawn twinkling rather than static.
+  let skyStars = [];
+
+  function makeSky(seed) {
+    let s = (seed * 2654435761) >>> 0;
+    const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+    skyStars = Array.from({ length: 140 }, () => ({ x: rnd(), y: rnd(), r: 0.6 + rnd() * 1.4, phase: rnd() * Math.PI * 2 }));
+  }
+
+  function periodYears(planet) { return Math.pow(planet.distance_au, 1.5); }
+
+  function selectPlanet(planet) {
+    selected = planet;
+    document.querySelectorAll("#worlds tr").forEach((row) => {
+      row.classList.toggle("selected", row.dataset.name === planet.name);
+    });
+    detailEl.innerHTML =
+      `<strong>${planet.name}${planet.habitable ? ' <span class="badge">habitable</span>' : ""}</strong>` +
+      `<span>${planet.biome} · ${planet.distance_au} AU · ${planet.radius_earth} R-earth · ${planet.moons} moon(s) · orbital period ${periodYears(planet).toFixed(2)} years</span>` +
+      `<span>Habitability ${planet.habitability} / 100</span>` +
+      `<span class="meter"><i style="width:${planet.habitability}%"></i></span>`;
+  }
+
+  function drawFrame(ts) {
+    if (!current) return;
+    const system = current;
+    const W = canvas.width, cx = W / 2, cy = W / 2;
+    const maxDistance = Math.max(...system.planets.map((pl) => pl.distance_au));
+    const scale = (W / 2 - 46) / maxDistance;
+    ctx.clearRect(0, 0, W, W);
+    // Twinkling starfield
+    for (const st of skyStars) {
+      const tw = 0.45 + 0.55 * Math.abs(Math.sin(ts / 900 + st.phase));
+      ctx.globalAlpha = tw; ctx.fillStyle = "#d6ccff";
+      ctx.beginPath(); ctx.arc(st.x * W, st.y * W, st.r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    // Goldilocks zone
+    const lum = LUMINOSITY[system.star_class];
+    ctx.beginPath(); ctx.arc(cx, cy, (lum + 0.5 * lum) * scale, 0, Math.PI * 2); ctx.fillStyle = "rgba(167,139,250,0.13)"; ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy, Math.max(0, (lum - 0.5 * lum) * scale), 0, Math.PI * 2); ctx.fillStyle = "#07040f"; ctx.fill();
+    drawn = [];
+    system.planets.forEach((planet, i) => {
+      const r = planet.distance_au * scale;
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.strokeStyle = (selected === planet) ? "#a78bfa" : "#342a5e"; ctx.lineWidth = selected === planet ? 2 : 1; ctx.stroke();
+      // Starting phase keeps the old golden-angle spread; angle then
+      // advances by elapsed simulated years / Kepler period.
+      const angle = -Math.PI / 2 + i * 2.399963 + (simYears / periodYears(planet)) * Math.PI * 2;
+      const x = cx + r * Math.cos(angle), y = cy + r * Math.sin(angle);
+      const pr = 5 + planet.radius_earth * 3.4;
+      if (trailsInput.checked && planet._trail && planet._trail.length > 1) {
+        ctx.beginPath(); planet._trail.forEach(([tx, ty], k) => k ? ctx.lineTo(tx, ty) : ctx.moveTo(tx, ty));
+        ctx.strokeStyle = planet.habitable ? "rgba(74,222,128,0.4)" : "rgba(167,139,250,0.4)"; ctx.stroke();
+      }
+      // Moons orbit their planet
+      for (let m = 0; m < planet.moons; m++) {
+        const ma = angle * 3 + m * (Math.PI * 2 / Math.max(1, planet.moons)) + ts / 600;
+        const mx = x + Math.cos(ma) * (pr + 7), my = y + Math.sin(ma) * (pr + 7);
+        ctx.beginPath(); ctx.arc(mx, my, 2, 0, Math.PI * 2); ctx.fillStyle = "#cfc6ee"; ctx.fill();
+      }
+      ctx.beginPath(); ctx.arc(x, y, pr, 0, Math.PI * 2);
+      ctx.fillStyle = planet.habitable ? "#4ade80" : "#a78bfa"; ctx.fill();
+      if (selected === planet || hover === planet) { ctx.beginPath(); ctx.arc(x, y, pr + 5, 0, Math.PI * 2); ctx.strokeStyle = "#ece7fa"; ctx.lineWidth = 1.5; ctx.stroke(); }
+      if (labelsInput.checked) { ctx.fillStyle = "#ece7fa"; ctx.font = "20px system-ui, sans-serif"; ctx.fillText(planet.name, x + pr + 6, y + 6); }
+      drawn.push({ planet, x, y, r: Math.max(pr, 16) });
+      planet._trail = planet._trail || [];
+      planet._trail.push([x, y]); if (planet._trail.length > 42) planet._trail.shift();
+    });
+    // Star with a soft pulsing glow
+    const starR = 14 + LUMINOSITY[system.star_class] * 6 + Math.sin(ts / 700) * 1.6;
+    const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, starR * 3.2);
+    glow.addColorStop(0, STAR_COLORS[system.star_class]); glow.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.arc(cx, cy, starR * 3.2, 0, Math.PI * 2); ctx.fillStyle = glow; ctx.fill(); ctx.globalAlpha = 1;
+    ctx.beginPath(); ctx.arc(cx, cy, starR, 0, Math.PI * 2); ctx.fillStyle = STAR_COLORS[system.star_class]; ctx.fill();
+    clockEl.textContent = `T+ ${simYears.toFixed(1)} years · ${system.star_name} system`;
+  }
+
+  function tick(ts) {
+    if (lastTs == null) lastTs = ts;
+    const dt = Math.min(0.05, (ts - lastTs) / 1000); lastTs = ts;
+    if (playing) simYears += dt * 0.6 * parseFloat(speedInput.value);
+    drawFrame(ts);
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function startAnimation(system) {
+    system.planets.forEach((pl) => { pl._trail = []; });
+    selected = null; simYears = 0; lastTs = null;
+    makeSky(system.seed);
+    playPauseBtn.textContent = playing ? "Pause" : "Play";
+    playPauseBtn.setAttribute("aria-pressed", String(playing));
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function canvasPos(event) {
+    const rect = canvas.getBoundingClientRect();
+    return { x: (event.clientX - rect.left) * canvas.width / rect.width, y: (event.clientY - rect.top) * canvas.height / rect.height };
+  }
+  canvas.addEventListener("click", (event) => {
+    const { x, y } = canvasPos(event);
+    const hit = drawn.find((d) => Math.hypot(d.x - x, d.y - y) <= d.r);
+    if (hit) selectPlanet(hit.planet);
+  });
+  canvas.addEventListener("mousemove", (event) => {
+    const { x, y } = canvasPos(event);
+    const hit = drawn.find((d) => Math.hypot(d.x - x, d.y - y) <= d.r);
+    hover = hit ? hit.planet : null;
+    canvas.style.cursor = hover ? "pointer" : "default";
+  });
+  playPauseBtn.addEventListener("click", () => {
+    playing = !playing;
+    playPauseBtn.textContent = playing ? "Pause" : "Play";
+    playPauseBtn.setAttribute("aria-pressed", String(playing));
+  });
+  speedInput.addEventListener("input", () => { speedValue.textContent = `${parseFloat(speedInput.value).toFixed(1)}x`; });
 
   function generate(seed) {
     seedInput.value = seed;
